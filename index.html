@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catatan Servis HP & TV</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f6f9;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            background: #ffffff;
+            padding: 20px;
+            margin: auto;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            font-weight: bold;
+            display: block;
+            margin-bottom: 5px;
+        }
+        input[type="text"], textarea, select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+        .file-box {
+            border: 2px dashed #ccc;
+            padding: 15px;
+            border-radius: 6px;
+            background: #fafafa;
+        }
+        .file-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #ffffff;
+            border: 1px solid #e9ecef;
+            padding: 10px 12px;
+            margin-top: 8px;
+            border-radius: 6px;
+            font-size: 14px;
+            color: #333;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        .file-info {
+            display: flex;
+            flex-direction: column; /* Membuat nama file di atas, ukuran file di bawahnya agar tidak terpotong */
+            overflow: hidden;
+            margin-right: 10px;
+            flex-grow: 1;
+        }
+        .file-name {
+            font-weight: bold;
+            color: #333;
+            word-break: break-all;
+        }
+        .file-size {
+            font-size: 12px;
+            color: #666;
+            margin-top: 2px;
+        }
+        .btn-delete {
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+        .btn-delete:hover {
+            background-color: #bb2d3b;
+        }
+        .btn-submit {
+            background-color: #0d6efd;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            font-size: 16px;
+        }
+        .btn-submit:hover {
+            background-color: #0b5ed7;
+        }
+        #progressContainer {
+            display: none;
+            margin-top: 15px;
+        }
+        .progress-bar-bg {
+            width: 100%;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            overflow: hidden;
+            height: 20px;
+            border: 1px solid #ced4da;
+        }
+        .progress-bar-fill {
+            height: 100%;
+            width: 0%;
+            background-color: #198754;
+            text-align: center;
+            color: white;
+            font-size: 12px;
+            line-height: 20px;
+            transition: width 0.2s ease-in-out;
+        }
+        #statusText {
+            text-align: center;
+            margin-top: 5px;
+            font-size: 13px;
+            color: #555;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2>Catatan Servis HP & TV</h2>
+        
+        <form id="serviceForm">
+            <div class="form-group">
+                <label for="kategoriPerangkat">Kategori</label>
+                <select id="kategoriPerangkat" name="kategori">
+                    <option value="HP">HP</option>
+                    <option value="TV">TV</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Judul</label>
+                <input type="text" id="judul" name="judul" placeholder="Judul" required>
+            </div>
+
+            <div class="form-group">
+                <label>Keterangan</label>
+                <textarea id="keterangan" name="keterangan" rows="4" placeholder="Keterangan" required></textarea>
+            </div>
+
+            <div class="form-group file-box">
+                <label>Unggah File <span style="font-size: 11px; color: #666; font-weight: normal;">(Maks. 50 MB per file)</span></label>
+                <input type="file" id="fileInput" multiple style="display: none;">
+                <button type="button" onclick="document.getElementById('fileInput').click();" style="padding: 8px 14px; cursor: pointer; background: #e2e3e5; border: 1px solid #d3d6d8; border-radius: 4px; font-weight: bold;">Choose Files</button>
+                <span id="fileCountText" style="margin-left: 10px; font-size: 13px; color: #666;"></span>
+                <div id="fileListContainer" style="margin-top: 10px;"></div>
+            </div>
+
+            <button type="submit" class="btn-submit" id="btnSubmit">Simpan Catatan & Berkas</button>
+            
+            <div id="progressContainer">
+                <div class="progress-bar-bg">
+                    <div id="progressBarFill" class="progress-bar-fill">0%</div>
+                </div>
+                <div id="statusText">Mempersiapkan data...</div>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        let dataTransfer = new DataTransfer();
+        const MAX_FILE_SIZE_MB = 50;
+
+        document.addEventListener("DOMContentLoaded", function() {
+            const fileInput = document.getElementById('fileInput');
+            const fileListContainer = document.getElementById('fileListContainer');
+            const fileCountText = document.getElementById('fileCountText');
+            const form = document.getElementById('serviceForm');
+            const btnSubmit = document.getElementById('btnSubmit');
+            const progressContainer = document.getElementById('progressContainer');
+            const progressBarFill = document.getElementById('progressBarFill');
+            const statusText = document.getElementById('statusText');
+
+            if (fileInput) {
+                fileInput.addEventListener('change', function(event) {
+                    const newFiles = event.target.files;
+                    for (let i = 0; i < newFiles.length; i++) {
+                        let fileSizeMB = newFiles[i].size / (1024 * 1024);
+                        if (fileSizeMB > MAX_FILE_SIZE_MB) {
+                            alert(`File "${newFiles[i].name}" terlalu besar (${fileSizeMB.toFixed(1)} MB). Maksimal ukuran file adalah 50 MB.`);
+                            continue;
+                        }
+                        dataTransfer.items.add(newFiles[i]);
+                    }
+                    renderFileList();
+                    fileInput.value = '';
+                });
+            }
+
+            function renderFileList() {
+                fileListContainer.innerHTML = '';
+                const files = dataTransfer.files;
+
+                if (files.length > 0) {
+                    fileCountText.textContent = `${files.length} file dipilih`;
+                    for (let i = 0; i < files.length; i++) {
+                        const file = files[i];
+                        const fileSizeKB = (file.size / 1024).toFixed(1);
+                        const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
+                        const displaySize = file.size > 1024 * 1024 ? `${fileSizeMB} MB` : `${fileSizeKB} KB`;
+
+                        const fileItem = document.createElement('div');
+                        fileItem.className = 'file-item';
+
+                        const fileInfo = document.createElement('div');
+                        fileInfo.className = 'file-info';
+
+                        const fileNameSpan = document.createElement('span');
+                        fileNameSpan.className = 'file-name';
+                        fileNameSpan.textContent = `📄 ${file.name}`;
+
+                        const fileSizeSpan = document.createElement('span');
+                        fileSizeSpan.className = 'file-size';
+                        fileSizeSpan.textContent = `Ukuran: ${displaySize}`;
+
+                        fileInfo.appendChild(fileNameSpan);
+                        fileInfo.appendChild(fileSizeSpan);
+
+                        const deleteBtn = document.createElement('button');
+                        deleteBtn.type = 'button';
+                        deleteBtn.className = 'btn-delete';
+                        deleteBtn.textContent = 'Hapus';
+                        deleteBtn.onclick = function() {
+                            removeFile(i);
+                        };
+
+                        fileItem.appendChild(fileInfo);
+                        fileItem.appendChild(deleteBtn);
+                        fileListContainer.appendChild(fileItem);
+                    }
+                } else {
+                    fileCountText.textContent = '';
+                }
+            }
+
+            window.removeFile = function(indexToRemove) {
+                let dt = new DataTransfer();
+                const files = dataTransfer.files;
+                for (let i = 0; i < files.length; i++) {
+                    if (i !== indexToRemove) {
+                        dt.items.add(files[i]);
+                    }
+                }
+                dataTransfer = dt;
+                renderFileList();
+            }
+
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                
+                const kategori = document.getElementById('kategoriPerangkat').value;
+                const judul = document.getElementById('judul').value;
+                const keterangan = document.getElementById('keterangan').value;
+                const files = dataTransfer.files;
+
+                btnSubmit.disabled = true;
+                progressContainer.style.display = 'block';
+                statusText.textContent = "Membaca file lampiran...";
+                progressBarFill.style.width = '10%';
+                progressBarFill.textContent = '10%';
+
+                let filePromises = [];
+                for (let i = 0; i < files.length; i++) {
+                    filePromises.push(readFileAsBase64(files[i]));
+                }
+
+                Promise.all(filePromises).then(fileDatas => {
+                    const payload = {
+                        kategori: kategori,
+                        judul: judul,
+                        keterangan: keterangan,
+                        files: fileDatas
+                    };
+
+                    statusText.textContent = "Mengirim ke Google Drive...";
+                    progressBarFill.style.width = '50%';
+                    progressBarFill.textContent = '50%';
+
+                    const scriptURL = 'https://script.google.com/macros/s/AKfycbwhGKXG7WZ9o7eXcv-ZHOxaMP9zw6qlEQX0uApl7RlKTzSNiR8OUgWbNdJcfCIsXIex/exec';
+
+                    fetch(scriptURL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: {
+                            'Content-Type': 'text/plain;charset=utf-8'
+                        },
+                        body: JSON.stringify(payload)
+                    })
+                    .then(() => {
+                        progressBarFill.style.width = '100%';
+                        progressBarFill.textContent = '100%';
+                        statusText.textContent = "Berhasil disimpan!";
+                        btnSubmit.disabled = false;
+                        alert('Berhasil disimpan ke Google Drive!');
+                        
+                        form.reset();
+                        dataTransfer = new DataTransfer();
+                        renderFileList();
+                        
+                        setTimeout(() => {
+                            progressContainer.style.display = 'none';
+                        }, 2000);
+                    })
+                    .catch(error => {
+                        btnSubmit.disabled = false;
+                        statusText.textContent = "Gagal mengirim.";
+                        console.error('Error:', error);
+                        alert('Gagal mengirim data.');
+                    });
+                });
+            });
+
+            function readFileAsBase64(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        resolve({
+                            name: file.name,
+                            type: file.type,
+                            data: reader.result.split(',')[1]
+                        });
+                    };
+                    reader.onerror = error => reject(error);
+                    reader.readAsDataURL(file);
+                });
+            }
+        });
+    </script>
+</body>
+</html>
